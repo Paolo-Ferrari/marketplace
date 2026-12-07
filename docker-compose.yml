@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-boilerplate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-boilerplate}
+      POSTGRES_DB: ${POSTGRES_DB:-boilerplate}
+    ports:
+      - "127.0.0.1:55481:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+    command:
+      [
+        "-dir",
+        "/migrations",
+        "postgres",
+        "postgres://${POSTGRES_USER:-boilerplate}:${POSTGRES_PASSWORD:-boilerplate}@postgres:5432/${POSTGRES_DB:-boilerplate}?sslmode=disable",
+        "up",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:19080:8080"
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-boilerplate}:${POSTGRES_PASSWORD:-boilerplate}@postgres:5432/${POSTGRES_DB:-boilerplate}?sslmode=disable
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
